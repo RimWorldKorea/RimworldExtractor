@@ -31,62 +31,60 @@ public static class AssemblyResolver
         if (!File.Exists(assemblyPath))
             throw new FileNotFoundException($"어셈블리를 찾을 수 없습니다: {assemblyPath}");
 
-        Log.Msg("사전 해석 모델 생성 중.", true);
-
-        var decompilerSettings = new DecompilerSettings(LanguageVersion.Latest);
-        
-        // 메인 스레드용 디컴파일러 (타입 시스템 로드용)
-        var mainDecompiler = CreateDecompilerWithResolver(assemblyPath, decompilerSettings);
-        var typeSystem = mainDecompiler.TypeSystem;
-
-        var allValidTypes = typeSystem.MainModule.TopLevelTypeDefinitions
-            .Where(IsValidType)   
-            .ToList();
-
-        var rootNode = new XElement("PrePiled");
-        var defsNode = new XElement("Defs");
-        var typesNode = new XElement("Types");
-
-        // 스레드 안전한(Thread-Safe) 결과 수집용 컬렉션
-        var concurrentDefs = new ConcurrentBag<XElement>();
-        var concurrentTypes = new ConcurrentBag<XElement>();
-        
-        var parallelOptions = new ParallelOptions 
-        { 
-            // CPU따라 다르긴 할건데 일단 이 정도가 적당한 듯?
-            MaxDegreeOfParallelism = Math.Min(8, Environment.ProcessorCount)
-        };
-
-        //Log.Msg($"{allValidTypes.Count}개 타입 해석 중.", true);
-
-        Log.RunWithCyclingDot(() =>
-        {
-            // 스레드별로 독립적인 디컴파일러 인스턴스를 생성하여 할당합니다.
-            using (var threadLocalDecompiler = new ThreadLocal<CSharpDecompiler>(() => 
-                       CreateDecompilerWithResolver(assemblyPath, decompilerSettings)))
+        Log.RunWithPinnedCyclingDot("사전 해석 모델 생성 중.",() =>
             {
-                // 병렬 루프 (Parallel.ForEach) 적용
-                Parallel.ForEach(allValidTypes, parallelOptions, typeDef =>
+                var decompilerSettings = new DecompilerSettings(LanguageVersion.Latest);
+        
+                // 메인 스레드용 디컴파일러 (타입 시스템 로드용)
+                var mainDecompiler = CreateDecompilerWithResolver(assemblyPath, decompilerSettings);
+                var typeSystem = mainDecompiler.TypeSystem;
+
+                var allValidTypes = typeSystem.MainModule.TypeDefinitions
+                    .Where(IsValidType)   
+                    .ToList();
+
+                var rootNode = new XElement("PrePiled");
+                var defsNode = new XElement("Defs");
+                var typesNode = new XElement("Types");
+
+                // 스레드 세이프 컬렉션
+                var concurrentDefs = new ConcurrentBag<XElement>();
+                var concurrentTypes = new ConcurrentBag<XElement>();
+        
+                var parallelOptions = new ParallelOptions 
+                { 
+                    // CPU따라 다르긴 할건데 일단 이 정도가 적당한 듯?
+                    MaxDegreeOfParallelism = Math.Min(8, Environment.ProcessorCount)
+                };
+
+        
+                // 스레드별로 독립적인 디컴파일러 인스턴스를 생성하여 할당합니다.
+                using (var threadLocalDecompiler = new ThreadLocal<CSharpDecompiler>(() => 
+                           CreateDecompilerWithResolver(assemblyPath, decompilerSettings)))
                 {
-                    // 공통 메서드 호출!
-                    var typeNode = ExtractTypeSchemaNode(typeDef, threadLocalDecompiler.Value!);
+                    // 병렬 루프 (Parallel.ForEach) 적용
+                    Parallel.ForEach(allValidTypes, parallelOptions, typeDef =>
+                    {
+                        // 공통 메서드 호출!
+                        var typeNode = ExtractTypeSchemaNode(typeDef, threadLocalDecompiler.Value!);
                 
-                    // 분기 처리만 남음
-                    bool isDef = InheritsFrom(typeDef, "Verse.Def");
-                    if (isDef) concurrentDefs.Add(typeNode);
-                    else concurrentTypes.Add(typeNode);
-                });
+                        // 분기 처리만 남음
+                        bool isDef = InheritsFrom(typeDef, "Verse.Def");
+                        if (isDef) concurrentDefs.Add(typeNode);
+                        else concurrentTypes.Add(typeNode);
+                    });
+                }
+
+                // 병렬 처리가 끝난 후, 메인 스레드에서 안전하게 한 번에 쏟아 넣습니다.
+                defsNode.Add(concurrentDefs.OrderBy(x => x.Name.LocalName));
+                typesNode.Add(concurrentTypes.OrderBy(x => x.Name.LocalName));
+
+                rootNode.Add(defsNode, typesNode);
+                var doc = new XDocument(rootNode);
+
+                doc.Save(outputFilePath);
             }
-
-            // 병렬 처리가 끝난 후, 메인 스레드에서 안전하게 한 번에 쏟아 넣습니다.
-            defsNode.Add(concurrentDefs.OrderBy(x => x.Name.LocalName));
-            typesNode.Add(concurrentTypes.OrderBy(x => x.Name.LocalName));
-
-            rootNode.Add(defsNode, typesNode);
-            var doc = new XDocument(rootNode);
-
-            doc.Save(outputFilePath);
-        });
+        );
 
         stopwatch.Stop();
         Log.Good($"사전 해석 완료.\n\t소요시간: {stopwatch.ElapsedMilliseconds/1000}s\n\t저장 위치: {outputFilePath}", true);
@@ -99,30 +97,29 @@ public static class AssemblyResolver
     /// <param name="typesNode">어셈블리가 병합될 XML 노드입니다.</param>
     public static void AppendModAssembliesSchema(IEnumerable<string> assemblyPaths, XElement typesNode)
     {
-        Log.Msg("모드 어셈블리 해석 모델 병합.", true);
-        
-        var decompilerSettings = new DecompilerSettings(LanguageVersion.Latest);
-        var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount };
-        
-        foreach (var assemblyPath in assemblyPaths)
+        Log.RunWithPinnedCyclingDot("모드 어셈블리 해석 모델 병합.",() =>
         {
-            if (!File.Exists(assemblyPath)) continue;
+            var decompilerSettings = new DecompilerSettings(LanguageVersion.Latest);
+            var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount };
 
-            Log.Msg($"\t{Path.GetFileName(assemblyPath)}", true);
-            Log.RunWithCyclingDot(() =>
+            foreach (var assemblyPath in assemblyPaths)
             {
+                if (!File.Exists(assemblyPath)) continue;
+
+                Log.Msg($"\t{Path.GetFileName(assemblyPath)}", true);
+
                 try
                 {
                     var mainDecompiler = CreateDecompilerWithResolver(assemblyPath, decompilerSettings);
                     var typeSystem = mainDecompiler.TypeSystem;
-                
-                    var allValidTypes = typeSystem.MainModule.TopLevelTypeDefinitions
-                        .Where(IsValidType)   
+
+                    var allValidTypes = typeSystem.MainModule.TypeDefinitions
+                        .Where(IsValidType)
                         .ToList();
 
                     var concurrentTypes = new ConcurrentBag<XElement>();
-                
-                    using (var threadLocalDecompiler = new ThreadLocal<CSharpDecompiler>(() => 
+
+                    using (var threadLocalDecompiler = new ThreadLocal<CSharpDecompiler>(() =>
                                CreateDecompilerWithResolver(assemblyPath, decompilerSettings)))
                     {
                         Parallel.ForEach(allValidTypes, parallelOptions, typeDef =>
@@ -140,8 +137,8 @@ public static class AssemblyResolver
                 {
                     Log.Wrn($"어셈블리({assemblyPath}) 분석 중 오류 발생: {e.Message}", true);
                 }
-            }, 20);
-        }
+            }
+        });
     }
     
     /// <summary>디컴파일된 타입 정의를 XML로 변환합니다.</summary>
@@ -191,12 +188,8 @@ public static class AssemblyResolver
             SetTypeInformation(fieldNode, field.Type);
 
             foreach (var attr in field.GetAttributes())
-            {
                 if (Constants.TranslationAttributes.TryGetValue(attr.AttributeType.Name, out var mappedName))
-                {
                     fieldNode.SetAttributeValue(mappedName, "True");
-                }
-            }
             
             typeNode.Add(fieldNode);
         }
@@ -266,7 +259,9 @@ public static class AssemblyResolver
             "System.Int64" => "long",
             "System.Double" => "double",
             "System.Byte" => "byte",
-            _ => type.Name 
+            _ => type.GetDefinition() is { } typeDef
+                ? GetSchemaNodeName(typeDef)
+                : type.Name
         };
     }
     

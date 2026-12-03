@@ -21,8 +21,11 @@ public static class Engine
         ExtractionProcedureInjector.Instance
     };
     
-    public static void Initialize()
+    public static void Initialize(ILogPrinter? printer = null)
     {
+        // 로그 프린터 연결
+        if (printer != null) Log.Out = printer;
+        
         Log.Msg("림추출기 초기화 시작.", true);
         
         // 캐시된 PrePiledTree 버전 체크 및 갱신

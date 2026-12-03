@@ -17,18 +17,6 @@ internal static class Program
     public static void Main(string[] args)
     {
         AppDomain.CurrentDomain.AssemblyResolve += CurrentDomainOnAssemblyResolve;
-        
-        Task.Run(() =>
-        {
-            try
-            {
-                Engine.Initialize();
-            }
-            catch (Exception ex)
-            {
-                Log.Err($"초기화 중 예외 발생\n\t{ex.Message}");
-            }
-        });
 
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }

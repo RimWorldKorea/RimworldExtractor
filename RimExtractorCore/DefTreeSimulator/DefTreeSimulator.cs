@@ -12,6 +12,7 @@ namespace RimExtractorCore.DefTreeSimulator;
 public static class DefTreeSimulator
 {
     /// <summary>어셈블리에서 읽은 타입 정보를 저장해둡니다.</summary>
+    /// <todo>구조가 기묘하다. DefTreeSimulator는 정적 클래스가 아니라 작업 수명과 함께 휘발되는 형태인게 아마도 좋을 것.</todo>
     public static Dictionary<string, XElement> DeepSchemaTypes { get; private set; } = new();
     
     public static SimulationResult Execute(Mod targetMod, Version targetVersion, List<Mod>? referenceMods = null)
@@ -30,9 +31,8 @@ public static class DefTreeSimulator
             DoctorStrange.GenerateInitialSnapshots(prePiledTree, targetMod, referenceMods, targetVersion);
         
         // [Phase5 & 6] 각 유니버스별 Defs 병합 및 PatchOperation 수행
-        Log.Msg("Def 정의 및 Patch 병합.", true);
         var finalMultiverse = new List<DefSnapshot>();
-        Log.RunWithCyclingDot(() =>
+        Log.RunWithPinnedCyclingDot("Def 정의 및 Patch 병합.",() =>
         {
             finalMultiverse = multiverse.AsParallel().Select(snapshot =>
             {
@@ -51,8 +51,7 @@ public static class DefTreeSimulator
         
         
         // [Phase7, 8 & 9] 후처리 병렬 수행
-        Log.Msg("상속 처리 및 타입 정보 주입.", true);
-        Log.RunWithCyclingDot(() =>
+        Log.RunWithPinnedCyclingDot("상속 처리 및 타입 정보 주입.",() =>
         {
             Parallel.ForEach(finalMultiverse, snapshot =>
             {
@@ -94,11 +93,13 @@ public static class DefTreeSimulator
             var typesNode = doc.Root.Element("Types");
             if (typesNode != null)
             {
-                var assemblyPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                // 파일명을 키로 사용하여 먼저 등록된 어셈블리 경로만 유지
+                var assemblyPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-                var allMods = new List<Mod> { targetMod };
+                var allMods = new List<Mod>();
                 if (referenceMods != null) allMods.AddRange(referenceMods);
-
+                allMods.Add(targetMod);
+                
                 foreach (var mod in allMods)
                 {
                     if (string.IsNullOrWhiteSpace(mod.Path)) continue;
@@ -114,13 +115,13 @@ public static class DefTreeSimulator
                         if (Directory.Exists(asmDir))
                         {
                             foreach (var dll in Directory.GetFiles(asmDir, "*.dll", SearchOption.AllDirectories))
-                                assemblyPaths.Add(dll);
+                                assemblyPaths.TryAdd(Path.GetFileName(dll), dll);
                         }
                     }
                 }
 
                 if (assemblyPaths.Count > 0)
-                    AssemblyResolver.AppendModAssembliesSchema(assemblyPaths, typesNode);
+                    AssemblyResolver.AppendModAssembliesSchema(assemblyPaths.Values, typesNode);
 
                 // Types는 DeepSchemaTypes로 뺍니다.
                 DoXmlInheritance(typesNode); // 이건 뭔 이유가 있어서 여기 필요했는데 기억이 안나
@@ -553,9 +554,43 @@ public static class DefTreeSimulator
     }
 
     /// <summary>typeName에 해당하는 모든 타입의 속성을 비번역 속성으로 지정합니다.</summary>
-    public static void BanType(this DefSnapshot snapshot, string typeName)
+    public static void BanType(string typeName)
     {
-        if (DefTreeSimulator.DeepSchemaTypes.TryGetValue(typeName, out var targetNode))
+        if (DeepSchemaTypes.TryGetValue(typeName, out var targetNode))
             targetNode.SetAttributeValue("NoTranslate", "True");
+    }
+
+    public static void BanDefProperty(this XDocument defTree, string defName, string propertyName)
+    {
+        var defs = defTree.Root;
+        if (defs is null) return;
+
+        var targetDefs = defs.Elements()
+            .Where(e => e.Attribute("Name")?.Value == defName)
+            .ToList();
+
+        if (targetDefs.Count == 0) return;
+
+        if (targetDefs.Count > 1)
+            Log.Wrn($"{targetDefs.Count}개의 {defName}(이)가 존재합니다. 버그이니 제보해주세요!");
+        
+        foreach (var def in targetDefs)
+        {
+            var properties = def.Elements(propertyName).ToList();
+            if (properties.Count > 1)
+                Log.Wrn($"{defName}에 {properties.Count}개의 {propertyName}(이)가 존재합니다. 버그이니 제보해주세요!");
+            
+            foreach (var prop in properties)
+                prop.SetAttributeValue(Constants.AttrNoTranslate, "True");
+        }
+    }
+    
+    /// <summary>Def가 아닌 일반 타입의 속성의 추출을 금지합니다.</summary>
+    /// <param name="justForConvention">프로시저 작성 작업시 문법적 일관성을 위한 의미없는 변수입니다.</param>
+    public static void BanTypeProperty(this Object justForConvention, string typeName, string propertyName)
+    {
+        if (DeepSchemaTypes.TryGetValue(typeName, out var targetNode))
+            if(targetNode.Element(propertyName) is {} targetProperty)
+                targetProperty.SetAttributeValue("NoTranslate", "True");
     }
 }

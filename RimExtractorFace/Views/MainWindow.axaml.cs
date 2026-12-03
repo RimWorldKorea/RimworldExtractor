@@ -10,11 +10,21 @@ namespace RimExtractorFace.Views;
 public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _viewModel;
+    private readonly LogPrinter _logPrinter;
+
+    public ILogPrinter LogPrinter => _logPrinter;
 
     public MainWindow()
     {
         InitializeComponent();
-
+        
+        _logPrinter = new LogPrinter(TextBlockLog, LogScrollViewer);
+        
+        foreach (var cachedMsg in Log.Messages)
+        {
+            _logPrinter.Append(cachedMsg);
+        }
+        
         // 1. 서비스 초기화 및 주입
         var dialogService = new DialogService(this);
         var storageService = new StorageService(this);
@@ -30,16 +40,6 @@ public partial class MainWindow : Window
             processService);
 
         DataContext = _viewModel;
-
-        // 2. 로그 라이터 연결
-        var logPrinter = new LogPrinter(TextBlockLog, LogScrollViewer);
-        Log.Out = logPrinter;
-
-        // 기존 큐에 쌓여있던 완성된 로그 문자열들을 직접 printer에 밀어넣기
-        foreach (var cachedMsg in Log.Messages)
-        {
-            logPrinter.WriteLine(cachedMsg);
-        }
     }
 
     private async void ShowErrorMessageAndClose(string message)
@@ -48,4 +48,6 @@ public partial class MainWindow : Window
         await box.ShowAsync();
         Close();
     }
+    
+    
 }

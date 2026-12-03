@@ -22,8 +22,7 @@ public static partial class ExtractorEngine
         }
         
         var branchEntriesBag = new ConcurrentBag<TranslationEntry>();
-        Log.Msg("번역 노드 추출.", true);
-        Log.RunWithCyclingDot(() =>
+        Log.RunWithPinnedCyclingDot("번역 노드 추출.",() =>
         {
             var baseEntries = ExtractFromSnapshot(baseSnapshot, simResult.TargetMod);
 

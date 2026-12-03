@@ -36,10 +36,27 @@ public partial class App : Application
             else
             {
                 // 정상적이면 메인 창 띄우기
-                desktop.MainWindow = new MainWindow();
+                var mainWindow = new MainWindow();
+                desktop.MainWindow = mainWindow;
+                StartCoreEngine(mainWindow.LogPrinter);
             }
         }
         
         base.OnFrameworkInitializationCompleted();
+    }
+    
+    public static void StartCoreEngine(ILogPrinter printer)
+    {
+        Task.Run(() =>
+        {
+            try
+            {
+                Engine.Initialize(printer);
+            }
+            catch (Exception ex)
+            {
+                Log.Err($"초기화 중 예외 발생\n\t{ex.Message}");
+            }
+        });
     }
 }

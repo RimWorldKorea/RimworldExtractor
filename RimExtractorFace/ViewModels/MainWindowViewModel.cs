@@ -128,9 +128,13 @@ public partial class MainWindowViewModel : ViewModelBase
                 _processService.OpenFolderInExplorer(summary.OutputPath);
             }
         }
+        catch (IOException e) when ((e.HResult & 0xFFFF) == 32)
+        {
+            Log.Err(e.Message);
+            await _dialogService.ShowAlertAsync("추출 실패", "다른 프로세스가 저장할 파일을 점유 중입니다.");
+        }
         catch (Exception e)
         {
-            // 🚨 코어 엔진에서 던진 예외를 여기서 잡아내어 프로그램 크래시 방지!
             Log.Err(e.Message);
             await _dialogService.ShowAlertAsync("추출 실패", e.Message);
         }

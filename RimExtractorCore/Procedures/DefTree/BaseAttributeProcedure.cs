@@ -19,10 +19,20 @@ public class BaseAttributeProcedure : IDefTreeProcedure
         Let.BanDefProperty("AbilityDef","psyfocusCostPercent");
         Let.BanDefProperty("AbilityDef","psyfocusCostPercentMax");
         
+        Let.BanDefProperty("CultureDef","iconPath");
+        
+        Let.BanDefProperty("FactionDef","royalTitleTags");
+        
+        Let.BanDefProperty("HeadTypeDef","graphicPath");
+        
         // HediffDef
         Let.BanDefProperty("HediffDef", "descriptionCached");
         Let.BanDefProperty("HediffDef", "tags");
         Let.BanDefProperty("HediffDef", "removeWithTags");
+        
+        // PreceptDef
+        Let.BanDefProperty("PreceptDef", "iconPath");
+        Let.BanDefProperty("PreceptDef", "roleTags");
         
         // RecipeDef
         Let.BanDefProperty("RecipeDef", "incompatibleWithHediffTags");
@@ -30,20 +40,30 @@ public class BaseAttributeProcedure : IDefTreeProcedure
         // ThingDef
         Let.BanDefProperty("ThingDef", "extraInspectStringKey");
         Let.BanDefProperty("ThingDef", "ideoDesireDisallowedFactionCategoryTags");
+        Let.BanDefProperty("ThingDef", "replaceTags");
         
-        // PreceptDef
-        Let.BanDefProperty("PreceptDef", "iconPath");
-        Let.BanDefProperty("PreceptDef", "roleTags");
-
         // ApparelProperties
         Let.BanTypeProperty("ApparelProperties","ideoDesireAllowedFactionCategoryTags");
         Let.BanTypeProperty("ApparelProperties","ideoDesireDisallowedFactionCategoryTags");
         
+        Let.BanTypeProperty("BodyTypeGraphicData","texturePath");
+        
         // CompProperties_Explosive
         Let.BanTypeProperty("CompProperties_Explosive","extraInspectStringKey");
         
+        Let.BanTypeProperty("DeityPreset","iconPath");
+        
         // SkyfallerProperties
         Let.BanTypeProperty("SkyfallerProperties","shadow");
+        
+        Let.BanTypeProperty("TagFilter","tags");
+        
+        Let.BanTypeProperty("VerbProperties","commandIcon");
+        
+        Let.BanTypeProperty("ScenPart_PlanetLayer","tag");
+        
+        Let.BanTypeProperty("CostListForDifficulty","difficultyVar");
+
     }
     
     /// <summary>가상 림월드 모델 생성 완료 후 실행됩니다.</summary>

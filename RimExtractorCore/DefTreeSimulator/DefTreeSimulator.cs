@@ -44,11 +44,11 @@ public static class DefTreeSimulator
             }).SelectMany(x => x).ToList();
         });
 
-
-        var _Debug1 = finalMultiverse.FirstOrDefault(x => x.IsBaseSnapshot);
-        if (_Debug1 != null && _Debug1.Tree != null)
-            ExportDebugFile(_Debug1.Tree, "Debug_BaseSnapshotTree_Inter2.xml");
-        
+#if DEBUG
+        var _primarySnapshot = finalMultiverse.FirstOrDefault(x => x.IsBaseSnapshot);
+        if (_primarySnapshot != null)
+            ExportDebugFile(_primarySnapshot.Tree, "Debug_BaseSnapshot_PostMerge.xml");
+#endif
         
         // [Phase7, 8 & 9] 후처리 병렬 수행
         Log.RunWithPinnedCyclingDot("상속 처리 및 타입 정보 주입.",() =>
@@ -56,8 +56,11 @@ public static class DefTreeSimulator
             Parallel.ForEach(finalMultiverse, snapshot =>
             {
                 DoXmlInheritance(snapshot.Tree.Root); // 7. 상속 처리
+                
+#if DEBUG
                 if(snapshot.IsBaseSnapshot)
-                    ExportDebugFile(snapshot.Tree, "Debug_BaseSnapshotTree_Inter3.xml");
+                    ExportDebugFile(snapshot.Tree, "Debug_BaseSnapshot_PostInheritance.xml");
+#endif
                 
                 CleanUpAbstractNodes(snapshot.Tree.Root);
                 // 여기까진 각 속성의 타입 정보는 주입되지 않습니다.
@@ -70,11 +73,8 @@ public static class DefTreeSimulator
             });
         });
         
-        var baseSnapshot = finalMultiverse.FirstOrDefault(x => x.IsBaseSnapshot);
-        if (baseSnapshot != null && baseSnapshot.Tree != null)
-        {
-            ExportDebugFile(baseSnapshot.Tree, "Debug_BaseSnapshotTree_Inter5.xml");
-        }
+        if (_primarySnapshot != null)
+            ExportDebugFile(_primarySnapshot.Tree, "Debug_BaseSnapshot_PostComplete.xml");
         
         result.Snapshots = finalMultiverse;
         return result;

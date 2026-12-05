@@ -73,8 +73,10 @@ public static class DefTreeSimulator
             });
         });
         
+#if DEBUG
         if (_primarySnapshot != null)
             ExportDebugFile(_primarySnapshot.Tree, "Debug_BaseSnapshot_PostComplete.xml");
+#endif
         
         result.Snapshots = finalMultiverse;
         return result;

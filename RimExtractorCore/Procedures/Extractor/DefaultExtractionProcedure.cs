@@ -77,6 +77,8 @@ public class DefaultExtractionProcedure : IExtractionProcedure
 
                 // MayNotTranslate 확인
                 bool mayNotTranslate = child.Attribute(Constants.AttrMayNotTranslate)?.Value.ToLower() == "true";
+
+                bool isEnum = child.Parent.Attribute("Enum")?.Value == "True";
                 
                 // 부모가 List면 부모의 MayNotTranslate도 확인
                 if (child.Parent != null && child.Parent.Attribute("List")?.Value == "True")

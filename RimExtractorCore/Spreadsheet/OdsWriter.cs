@@ -45,13 +45,23 @@ public static class OdsWriter
                         new XAttribute(ManifestNs + "media-type", "application/vnd.oasis.opendocument.spreadsheet")),
                     new XElement(ManifestNs + "file-entry",
                         new XAttribute(ManifestNs + "full-path", "content.xml"),
+                        new XAttribute(ManifestNs + "media-type", "text/xml")),
+                    new XElement(ManifestNs + "file-entry", // 엑셀 호환용
+                        new XAttribute(ManifestNs + "full-path", "styles.xml"),
+                        new XAttribute(ManifestNs + "media-type", "text/xml")),
+                    new XElement(ManifestNs + "file-entry", // 엑셀 호환용
+                        new XAttribute(ManifestNs + "full-path", "meta.xml"),
                         new XAttribute(ManifestNs + "media-type", "text/xml"))
                 )
             );
             manifestDoc.Save(stream);
         }
 
-        // 3. content.xml 생성 (Grid 데이터 기록)
+        // 3. styles.xml 및 meta.xml 생성 (Excel 호환용 최소 구조)
+        WritePartMinimal(zip, "styles.xml", "document-styles");
+        WritePartMinimal(zip, "meta.xml", "document-meta");
+        
+        // 4. content.xml 생성 (Grid 데이터 기록)
         var contentEntry = zip.CreateEntry("content.xml");
         using (var stream = contentEntry.Open())
         {
@@ -83,5 +93,19 @@ public static class OdsWriter
             );
             contentDoc.Save(stream);
         }
+    }
+    
+    /// <summary>Excel 호환을 위한 최소 구조를 생성합니다.</summary>
+    private static void WritePartMinimal(ZipArchive zip, string entryName, string rootLocalName)
+    {
+        var entry = zip.CreateEntry(entryName);
+        using var stream = entry.Open();
+        var doc = new XDocument(
+            new XDeclaration("1.0", "UTF-8", null),
+            new XElement(OfficeNs + rootLocalName,
+                new XAttribute(XNamespace.Xmlns + "office", OfficeNs.NamespaceName),
+                new XAttribute(OfficeNs + "version", "1.2"))
+        );
+        doc.Save(stream);
     }
 }
